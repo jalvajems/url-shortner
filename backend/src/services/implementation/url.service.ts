@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -10,6 +11,12 @@ import { CreateUrlDto, UrlResponseDto } from '../../dto/url/url.dto';
 import { Url } from '../../models/url.schema';
 import { IURL_REPOSITORY, IUrlRepository } from '../../repositories/interface/url.repository.interface';
 import { ISHORT_CODE_GENERATOR, IShortCodeGenerator } from '../../utils/short-code-generator.interface';
+import {
+  isKnownShortenerUrl,
+  isOwnShortenerUrl,
+  isValidHttpUrl,
+  normalizeShortUrlForLookup,
+} from '../../utils/url-validator';
 import { IUrlService } from '../interface/url.service.interface';
 
 @Injectable()
@@ -23,8 +30,26 @@ export class UrlService implements IUrlService {
   ) {}
 
   async createShortUrl(userId: string, createUrlDto: CreateUrlDto): Promise<UrlResponseDto> {
-    const { originalUrl } = createUrlDto;
-    const baseUrl = this.configService.get<string>('BASE_URL', 'http://localhost:4000');
+    const originalUrl =
+      typeof createUrlDto.originalUrl === 'string' ? createUrlDto.originalUrl.trim() : '';
+
+    if (!isValidHttpUrl(originalUrl)) {
+      throw new BadRequestException('Invalid URL format. URL must start with http:// or https://');
+    }
+
+    const baseUrl = this.configService
+      .get<string>('BASE_URL', 'http://localhost:4000')
+      .replace(/\/+$/, '');
+
+    if (isOwnShortenerUrl(originalUrl, baseUrl) || isKnownShortenerUrl(originalUrl)) {
+      throw new BadRequestException('Cannot shorten an already shortened URL');
+    }
+
+    const normalizedShortUrl = normalizeShortUrlForLookup(originalUrl);
+    const existingShortUrl = await this.urlRepository.findByShortUrl(normalizedShortUrl);
+    if (existingShortUrl) {
+      throw new BadRequestException('Cannot shorten an already shortened URL');
+    }
 
     // Generate unique short code with collision handling retry mechanism
     let shortCode = '';

@@ -1,4 +1,4 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { UrlService } from './implementation/url.service';
 import { IUrlRepository } from '../repositories/interface/url.repository.interface';
 import { IShortCodeGenerator } from '../utils/short-code-generator.interface';
@@ -15,6 +15,7 @@ describe('UrlService', () => {
       create: jest.fn(),
       findById: jest.fn(),
       findByShortCode: jest.fn(),
+      findByShortUrl: jest.fn().mockResolvedValue(null),
       findByUserId: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
@@ -88,6 +89,82 @@ describe('UrlService', () => {
 
       expect(result.shortCode).toBe('UNIQUE');
       expect(mockShortCodeGenerator.generate).toHaveBeenCalledTimes(2);
+    });
+
+    it('should trim whitespace from a valid URL before saving', async () => {
+      const userId = 'user_123';
+      const dto = { originalUrl: '  https://example.com/path?x=1  ' };
+      mockShortCodeGenerator.generate.mockReturnValue('a7K92x');
+      mockUrlRepository.findByShortCode.mockResolvedValue(null);
+      mockUrlRepository.create.mockResolvedValue({
+        _id: 'url_123',
+        originalUrl: 'https://example.com/path?x=1',
+        shortCode: 'a7K92x',
+        shortUrl: 'http://localhost:4000/a7K92x',
+        userId,
+        clicks: 0,
+        isActive: true,
+        createdAt: new Date(),
+      } as any);
+
+      const result = await urlService.createShortUrl(userId, dto);
+
+      expect(mockUrlRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          originalUrl: 'https://example.com/path?x=1',
+        }),
+      );
+      expect(result.originalUrl).toBe('https://example.com/path?x=1');
+    });
+
+    it.each([
+      [''],
+      ['   '],
+      ['example.com'],
+      ['ftp://example.com/file'],
+      ['javascript:alert(1)'],
+      ['https://notavalidhost'],
+      ['https://example..com'],
+    ])('should throw BadRequestException for invalid URL: %s', async (invalidUrl) => {
+      await expect(
+        urlService.createShortUrl('user_123', { originalUrl: invalidUrl }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockUrlRepository.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['http://localhost:4000/a7K92x'],
+      ['http://localhost:4000/a7K92x/'],
+      ['http://localhost:4000/a7K92x?utm_source=test'],
+      ['http://127.0.0.1:4000/a7K92x'],
+      ['https://bit.ly/3xyzABC'],
+      ['https://tinyurl.com/yck8abc'],
+      ['https://t.co/abc123'],
+    ])(
+      'should throw BadRequestException when trying to shorten an already shortened URL: %s',
+      async (shortenedUrl) => {
+        await expect(
+          urlService.createShortUrl('user_123', { originalUrl: shortenedUrl }),
+        ).rejects.toThrow(BadRequestException);
+        expect(mockUrlRepository.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should throw BadRequestException when URL matches an existing shortUrl in the repository', async () => {
+      mockUrlRepository.findByShortUrl.mockResolvedValue({
+        _id: 'url_existing',
+        shortUrl: 'https://old-short.example.com/a7K92x',
+      } as any);
+
+      await expect(
+        urlService.createShortUrl('user_123', {
+          originalUrl: 'https://old-short.example.com/a7K92x/',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockUrlRepository.findByShortUrl).toHaveBeenCalledWith(
+        'https://old-short.example.com/a7K92x',
+      );
+      expect(mockUrlRepository.create).not.toHaveBeenCalled();
     });
   });
 

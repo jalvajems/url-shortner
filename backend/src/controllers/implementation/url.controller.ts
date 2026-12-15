@@ -31,6 +31,7 @@ export class UrlController implements IUrlController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a shortened URL' })
   @ApiResponse({ status: 201, description: 'URL created successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid or already shortened URL' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async create(
     @Req() req: any,

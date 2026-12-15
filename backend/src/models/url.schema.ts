@@ -13,7 +13,7 @@ export class Url {
   @Prop({ required: true, unique: true, index: true })
   shortCode: string;
 
-  @Prop({ required: true })
+  @Prop({ required: true, index: true })
   shortUrl: string;
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true, index: true })

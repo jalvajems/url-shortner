@@ -23,6 +23,10 @@ export class UrlRepository implements IUrlRepository {
     return this.urlModel.findOne({ shortCode }).exec();
   }
 
+  async findByShortUrl(shortUrl: string): Promise<Url | null> {
+    return this.urlModel.findOne({ shortUrl }).exec();
+  }
+
   async findByUserId(userId: string): Promise<Url[]> {
     return this.urlModel.find({ userId }).sort({ createdAt: -1 }).exec();
   }
