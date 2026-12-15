@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { FieldError } from '../components/FieldError';
 import { useAuth } from '../context/AuthContext';
 import { authService } from '../services/auth.service';
 import { urlService } from '../services/url.service';
 import { UrlItem } from '../types';
+import { extractApiValidationErrors } from '../utils/formValidation';
+import { validateUrlInput } from '../utils/urlValidation';
 import {
   Check,
   Copy,
@@ -20,6 +23,8 @@ export const DashboardPage: React.FC = () => {
   const [urls, setUrls] = useState<UrlItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [shortening, setShortening] = useState(false);
+  const [urlError, setUrlError] = useState('');
+  const [urlTouched, setUrlTouched] = useState(false);
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -39,21 +44,58 @@ export const DashboardPage: React.FC = () => {
     fetchUrls();
   }, []);
 
+  const validateUrlField = (value: string): string => {
+    return (
+      validateUrlInput(
+        value,
+        urls.map((item) => item.shortUrl),
+      ) || ''
+    );
+  };
+
+  const handleUrlBlur = () => {
+    setUrlTouched(true);
+    setUrlError(validateUrlField(originalUrl));
+  };
+
+  const handleUrlChange = (value: string) => {
+    setOriginalUrl(value);
+    if (error) setError('');
+    if (urlTouched || urlError) {
+      setUrlError(validateUrlField(value));
+    }
+  };
+
   const handleShorten = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!originalUrl) return;
-
     setError('');
+    setUrlTouched(true);
+
+    const trimmedUrl = originalUrl.trim();
+    const validationError = validateUrlField(trimmedUrl);
+    if (validationError) {
+      setUrlError(validationError);
+      return;
+    }
+
+    setUrlError('');
     setShortening(true);
 
     try {
-      const newUrl = await urlService.shortenUrl(originalUrl);
+      const newUrl = await urlService.shortenUrl(trimmedUrl);
       setUrls((prev) => [newUrl, ...prev]);
       setOriginalUrl('');
+      setUrlTouched(false);
     } catch (err: any) {
-      setError(
-        err.response?.data?.message || 'Failed to shorten URL. Make sure it starts with http:// or https://',
+      const parsed = extractApiValidationErrors(
+        err,
+        'Failed to shorten URL. Make sure it starts with http:// or https://',
       );
+      if (parsed.fieldErrors.originalUrl) {
+        setUrlError(parsed.fieldErrors.originalUrl);
+      } else if (parsed.formError) {
+        setError(parsed.formError);
+      }
     } finally {
       setShortening(false);
     }
@@ -120,20 +162,40 @@ export const DashboardPage: React.FC = () => {
           </p>
 
           {error && (
-            <div className="mb-4 p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg">
+            <div
+              role="alert"
+              className="mb-4 p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg"
+            >
               {error}
             </div>
           )}
 
-          <form onSubmit={handleShorten} className="flex flex-col sm:flex-row gap-3">
-            <input
-              type="url"
-              required
-              value={originalUrl}
-              onChange={(e) => setOriginalUrl(e.target.value)}
-              placeholder="https://example.com/very-long-url-path"
-              className="flex-1 px-4 py-3 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition text-slate-800"
-            />
+          <form onSubmit={handleShorten} noValidate className="flex flex-col sm:flex-row sm:items-end gap-3">
+            <div className="flex-1">
+              <label
+                htmlFor="originalUrl"
+                className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1"
+              >
+                Destination URL
+              </label>
+              <FieldError id="originalUrl-error" message={urlError} />
+              <input
+                id="originalUrl"
+                type="text"
+                inputMode="url"
+                value={originalUrl}
+                onChange={(e) => handleUrlChange(e.target.value)}
+                onBlur={handleUrlBlur}
+                aria-invalid={Boolean(urlError)}
+                aria-describedby={urlError ? 'originalUrl-error' : undefined}
+                placeholder="https://example.com/very-long-url-path"
+                className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 transition text-slate-800 ${
+                  urlError
+                    ? 'border-red-400 bg-red-50/40 focus:ring-red-500'
+                    : 'border-slate-300 bg-slate-50 focus:ring-blue-500 focus:bg-white'
+                }`}
+              />
+            </div>
             <button
               type="submit"
               disabled={shortening}
