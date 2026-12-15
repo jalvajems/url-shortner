@@ -17,17 +17,23 @@ export class AuthService implements IAuthService {
   ) {}
 
   async register(registerDto: RegisterDto): Promise<AuthResponseDto> {
-    const { name, email, password } = registerDto;
+    const name = typeof registerDto.name === 'string' ? registerDto.name.trim() : '';
+    const email =
+      typeof registerDto.email === 'string' ? registerDto.email.trim().toLowerCase() : '';
+    const { password } = registerDto;
 
     const existingUser = await this.userRepository.findByEmail(email);
     if (existingUser) {
-      throw new ConflictException('User with this email already exists');
+      throw new ConflictException({
+        message: 'User with this email already exists',
+        errors: { email: 'An account with this email already exists' },
+      });
     }
 
     const hashedPassword = await this.passwordService.hashPassword(password);
     const createdUser = await this.userRepository.create({
       name,
-      email: email.toLowerCase(),
+      email,
       password: hashedPassword,
     });
 
@@ -47,7 +53,9 @@ export class AuthService implements IAuthService {
   }
 
   async login(loginDto: LoginDto): Promise<AuthResponseDto> {
-    const { email, password } = loginDto;
+    const email =
+      typeof loginDto.email === 'string' ? loginDto.email.trim().toLowerCase() : '';
+    const { password } = loginDto;
 
     const user = await this.userRepository.findByEmail(email);
     if (!user) {

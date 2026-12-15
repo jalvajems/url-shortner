@@ -34,7 +34,12 @@ export class UrlService implements IUrlService {
       typeof createUrlDto.originalUrl === 'string' ? createUrlDto.originalUrl.trim() : '';
 
     if (!isValidHttpUrl(originalUrl)) {
-      throw new BadRequestException('Invalid URL format. URL must start with http:// or https://');
+      throw new BadRequestException({
+        message: 'Invalid URL format. URL must start with http:// or https://',
+        errors: {
+          originalUrl: 'Invalid URL format. URL must start with http:// or https://',
+        },
+      });
     }
 
     const baseUrl = this.configService
@@ -42,13 +47,23 @@ export class UrlService implements IUrlService {
       .replace(/\/+$/, '');
 
     if (isOwnShortenerUrl(originalUrl, baseUrl) || isKnownShortenerUrl(originalUrl)) {
-      throw new BadRequestException('Cannot shorten an already shortened URL');
+      throw new BadRequestException({
+        message: 'Cannot shorten an already shortened URL',
+        errors: {
+          originalUrl: 'Cannot shorten an already shortened URL',
+        },
+      });
     }
 
     const normalizedShortUrl = normalizeShortUrlForLookup(originalUrl);
     const existingShortUrl = await this.urlRepository.findByShortUrl(normalizedShortUrl);
     if (existingShortUrl) {
-      throw new BadRequestException('Cannot shorten an already shortened URL');
+      throw new BadRequestException({
+        message: 'Cannot shorten an already shortened URL',
+        errors: {
+          originalUrl: 'Cannot shorten an already shortened URL',
+        },
+      });
     }
 
     // Generate unique short code with collision handling retry mechanism

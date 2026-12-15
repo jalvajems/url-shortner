@@ -28,10 +28,18 @@ export class HttpExceptionFilter implements ExceptionFilter {
         ? (exceptionResponse as any).message || exceptionResponse
         : exceptionResponse;
 
+    const errors =
+      typeof exceptionResponse === 'object' &&
+      exceptionResponse !== null &&
+      (exceptionResponse as any).errors
+        ? (exceptionResponse as any).errors
+        : undefined;
+
     response.status(status).json({
       success: false,
       statusCode: status,
       message,
+      ...(errors ? { errors } : {}),
       timestamp: new Date().toISOString(),
     });
   }
